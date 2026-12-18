@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pong</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            margin: 0;
+            padding: 8px;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .game-container {
+            position: relative;
+            width: min(96vw, 94vh * 1.6);
+            aspect-ratio: 16 / 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            background-color: #1e1e1e;
+            border: 2px solid #333333;
+            border-radius: 6px;
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.72);
+            border-radius: 6px;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            text-align: center;
+        }
+        .overlay.active {
+            display: flex;
+        }
+        .overlay h2 {
+            margin: 0;
+            font-size: clamp(22px, 6vh, 38px);
+        }
+        .overlay p {
+            margin: 0;
+            color: #cccccc;
+            font-size: clamp(12px, 3vh, 16px);
+        }
+        .overlay-buttons {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-top: 6px;
+        }
+        button {
+            padding: 8px 18px;
+            font-size: 14px;
+            background-color: #4dabf7;
+            color: #121212;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #74c0fc;
+        }
+        a {
+            color: #4dabf7;
+            text-decoration: none;
+            font-size: 14px;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="game" width="800" height="500"></canvas>
+
+        <div id="gameOverOverlay" class="overlay">
+            <h2 id="winnerText">You Win!</h2>
+            <p>Press Space or Restart</p>
+            <div class="overlay-buttons">
+                <button onclick="resetGame()">Restart</button>
+                <a href="index.html">← Home</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('gameOverOverlay');
+        const winnerText = document.getElementById('winnerText');
+
+        const W = canvas.width;
+        const H = canvas.height;
+        const WIN_SCORE = 7;
+
+        const paddleWidth = 12;
+        const paddleHeight = 90;
+        const paddleSpeed = 7;
+
+        const keys = {};
+        let player, ai, ball, gameOver;
+
+        function resetBall(dir = 1) {
+            const angle = (Math.random() * 0.6 - 0.3);
+            const speed = 6.5;
+            ball = {
+                x: W / 2,
+                y: H / 2,
+                r: 8,
+                vx: dir * speed * Math.cos(angle),
+                vy: speed * Math.sin(angle),
+                speed: speed
+            };
+        }
+
+        function resetGame() {
+            player = { x: 20, y: H / 2 - paddleHeight / 2, score: 0 };
+            ai = { x: W - 20 - paddleWidth, y: H / 2 - paddleHeight / 2, score: 0 };
+            gameOver = false;
+            overlay.classList.remove('active');
+            resetBall(Math.random() > 0.5 ? 1 : -1);
+            requestAnimationFrame(loop);
+        }
+
+        function update() {
+            if (gameOver) return;
+
+            // Player movement (Arrow Up/Down or W/S)
+            if (keys['arrowup'] || keys['w']) player.y -= paddleSpeed;
+            if (keys['arrowdown'] || keys['s']) player.y += paddleSpeed;
+            player.y = Math.max(0, Math.min(H - paddleHeight, player.y));
+
+            // AI movement
+            const aiCenter = ai.y + paddleHeight / 2;
+            const aiSpeed = 4.6;
+            if (ball.vx > 0) {
+                if (aiCenter < ball.y - 12) ai.y += aiSpeed;
+                else if (aiCenter > ball.y + 12) ai.y -= aiSpeed;
+            }
+            ai.y = Math.max(0, Math.min(H - paddleHeight, ai.y));
+
+            // Ball movement
+            ball.x += ball.vx;
+            ball.y += ball.vy;
+
+            // Top/bottom wall bounce
+            if (ball.y - ball.r < 0) {
+                ball.y = ball.r;
+                ball.vy *= -1;
+            } else if (ball.y + ball.r > H) {
+                ball.y = H - ball.r;
+                ball.vy *= -1;
+            }
+
+            // Paddle collision check
+            function hitPaddle(p, isLeft) {
+                const withinY = ball.y + ball.r >= p.y && ball.y - ball.r <= p.y + paddleHeight;
+                const hitX = isLeft
+                    ? (ball.x - ball.r <= p.x + paddleWidth && ball.x > p.x)
+                    : (ball.x + ball.r >= p.x && ball.x < p.x + paddleWidth);
+                if (withinY && hitX) {
+                    const relY = (ball.y - (p.y + paddleHeight / 2)) / (paddleHeight / 2);
+                    const bounceAngle = relY * (Math.PI / 3);
+                    ball.speed = Math.min(12, ball.speed + 0.4);
+                    const dir = isLeft ? 1 : -1;
+                    ball.vx = dir * ball.speed * Math.cos(bounceAngle);
+                    ball.vy = ball.speed * Math.sin(bounceAngle);
+                    ball.x = isLeft ? p.x + paddleWidth + ball.r : p.x - ball.r;
+                }
+            }
+
+            hitPaddle(player, true);
+            hitPaddle(ai, false);
+
+            // Scoring
+            if (ball.x + ball.r < 0) {
+                ai.score++;
+                checkWin() || resetBall(1);
+            } else if (ball.x - ball.r > W) {
+                player.score++;
+                checkWin() || resetBall(-1);
+            }
+        }
+
+        function checkWin() {
+            if (player.score >= WIN_SCORE || ai.score >= WIN_SCORE) {
+                gameOver = true;
+                winnerText.textContent = player.score >= WIN_SCORE ? 'You Win!' : 'AI Wins!';
+                overlay.classList.add('active');
+                return true;
+            }
+            return false;
+        }
+
+        function draw() {
+            ctx.fillStyle = '#1e1e1e';
+            ctx.fillRect(0, 0, W, H);
+
+            // Center dashed line
+            ctx.setLineDash([10, 10]);
+            ctx.strokeStyle = '#333333';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(W / 2, 0);
+            ctx.lineTo(W / 2, H);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Scores
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.font = 'bold 56px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(player.score, W / 4, 70);
+            ctx.fillText(ai.score, (W / 4) * 3, 70);
+
+            // Paddles
+            ctx.fillStyle = '#4dabf7';
+            ctx.fillRect(player.x, player.y, paddleWidth, paddleHeight);
+            ctx.fillStyle = '#ff6b6b';
+            ctx.fillRect(ai.x, ai.y, paddleWidth, paddleHeight);
+
+            // Ball
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function loop() {
+            update();
+            draw();
+            if (!gameOver) requestAnimationFrame(loop);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (['arrowup', 'arrowdown', ' '].includes(key)) e.preventDefault();
+            keys[key] = true;
+            if (key === ' ' && gameOver) resetGame();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        resetGame();
+    </script>
+</body>
+</html>
